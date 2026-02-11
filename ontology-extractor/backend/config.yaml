@@ -1,0 +1,27 @@
+# 全局配置文件
+database:
+  uri: "neo4j://localhost:7687"
+  username: "neo4j"
+  password: "Neo4j@123"
+
+llm:
+  provider: "ollama"  # 支持: ollama, openai, qwen
+  ollama:
+    base_url: "http://localhost:11434"
+    model: "llama3.1:8b"
+  openai:
+    api_key: ""
+    model: "gpt-3.5-turbo"
+  qwen:
+    api_key: ""
+    model: "qwen-max"
+
+validation:
+  confidence_threshold: 0.7
+  human_in_loop: true
+  auto_approve_threshold: 0.9
+
+extraction:
+  max_entities_per_batch: 50
+  max_relationships_per_batch: 100
+  enable_evidence_tracing: true

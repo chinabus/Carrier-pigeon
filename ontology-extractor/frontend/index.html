@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>本体提取工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .graph-container {
+            height: 500px;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+        .node {
+            cursor: pointer;
+            font-size: 12px;
+            text-align: center;
+            padding: 8px;
+            border-radius: 4px;
+            background-color: #3b82f6;
+            color: white;
+            border: 2px solid transparent;
+        }
+        .node.selected {
+            border-color: #ef4444;
+        }
+        .relationship {
+            stroke: #9ca3af;
+            stroke-width: 2;
+        }
+        .relationship-label {
+            font-size: 10px;
+            fill: #4b5563;
+            background-color: white;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="app">
+        <!-- 导航栏 -->
+        <nav class="bg-white shadow-md">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between h-16">
+                    <div class="flex items-center">
+                        <h1 class="text-xl font-bold text-gray-800">本体提取工具</h1>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <button @click="activeTab = 'upload'" :class="{'bg-blue-500 text-white': activeTab === 'upload'}" class="px-3 py-2 rounded-md text-sm font-medium">文件管理</button>
+                        <button @click="activeTab = 'ontology'" :class="{'bg-blue-500 text-white': activeTab === 'ontology'}" class="px-3 py-2 rounded-md text-sm font-medium">本体管理</button>
+                        <button @click="activeTab = 'visualization'" :class="{'bg-blue-500 text-white': activeTab === 'visualization'}" class="px-3 py-2 rounded-md text-sm font-medium">可视化</button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <div class="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+            <!-- 文件管理页面 -->
+            <div v-if="activeTab === 'upload'" class="px-4 py-6 sm:px-0">
+                <div class="border-b border-gray-200 pb-5">
+                    <h3 class="text-lg font-medium leading-6 text-gray-900">文件管理</h3>
+                </div>
+                <div class="mt-6 grid grid-cols-1 gap-6">
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <h4 class="text-md font-medium text-gray-900 mb-4">上传文件</h4>
+                        <div class="flex items-center space-x-4">
+                            <input type="file" ref="fileInput" @change="handleFileChange" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                            <button @click="uploadFile" :disabled="!selectedFile" class="px-4 py-2 bg-blue-500 text-white rounded-md disabled:opacity-50">上传</button>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <h4 class="text-md font-medium text-gray-900 mb-4">已上传文件</h4>
+                        <div v-if="files.length === 0" class="text-center text-gray-500 py-8">
+                            暂无文件
+                        </div>
+                        <table v-else class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">文件名</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">大小</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">上传时间</th>
+                                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                <tr v-for="file in files" :key="file.id">
+                                    <td class="px-6 py-4 whitespace-nowrap">{{ file.filename }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">{{ formatFileSize(file.size) }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">{{ formatDate(file.upload_date) }}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <button @click="deleteFile(file.id)" class="text-red-600 hover:text-red-900 mr-4">
+                                            <i class="fas fa-trash"></i> 删除
+                                        </button>
+                                        <button @click="extractFromFile(file)" class="text-blue-600 hover:text-blue-900">
+                                            <i class="fas fa-magic"></i> 提取本体
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 本体管理页面 -->
+            <div v-if="activeTab === 'ontology'" class="px-4 py-6 sm:px-0">
+                <div class="border-b border-gray-200 pb-5">
+                    <h3 class="text-lg font-medium leading-6 text-gray-900">本体管理</h3>
+                </div>
+                <div class="mt-6 grid grid-cols-1 gap-6">
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <h4 class="text-md font-medium text-gray-900 mb-4">搜索本体</h4>
+                        <div class="flex items-center space-x-4">
+                            <input v-model="searchQuery" type="text" placeholder="输入关键词搜索..." class="flex-1 px-3 py-2 border border-gray-300 rounded-md">
+                            <button @click="searchOntology" class="px-4 py-2 bg-blue-500 text-white rounded-md">搜索</button>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <h4 class="text-md font-medium text-gray-900 mb-4">实体列表 ({{ ontology.entities.length }})</h4>
+                        <div v-if="ontology.entities.length === 0" class="text-center text-gray-500 py-8">
+                            暂无实体数据
+                        </div>
+                        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div v-for="entity in ontology.entities" :key="entity.id" class="border rounded-lg p-4 bg-gray-50">
+                                <div class="font-medium text-gray-900">{{ entity.name }}</div>
+                                <div class="text-sm text-gray-500">{{ entity.type }}</div>
+                                <div class="text-sm text-gray-700 mt-2">{{ entity.description }}</div>
+                                <div class="text-xs text-gray-500 mt-2">置信度: {{ entity.confidence.toFixed(2) }}</div>
+                                <div class="mt-2 flex space-x-2">
+                                    <button @click="deleteEntity(entity.id)" class="text-red-600 hover:text-red-900 text-sm">
+                                        <i class="fas fa-trash"></i> 删除
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <h4 class="text-md font-medium text-gray-900 mb-4">关系列表 ({{ ontology.relationships.length }})</h4>
+                        <div v-if="ontology.relationships.length === 0" class="text-center text-gray-500 py-8">
+                            暂无关系数据
+                        </div>
+                        <div v-else class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">源实体</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">关系类型</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">目标实体</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">置信度</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr v-for="relationship in ontology.relationships" :key="relationship.id">
+                                        <td class="px-6 py-4 whitespace-nowrap">{{ getEntityName(relationship.source_entity_id) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap">{{ relationship.relationship_type }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap">{{ getEntityName(relationship.target_entity_id) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap">{{ relationship.confidence.toFixed(2) }}</td>
+                                        <td class="px-6 py-4 whitespace-nowrap">
+                                            <button @click="deleteEntity(relationship.source_entity_id)" class="text-red-600 hover:text-red-900 text-sm">
+                                                <i class="fas fa-trash"></i> 删除
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 可视化页面 -->
+            <div v-if="activeTab === 'visualization'" class="px-4 py-6 sm:px-0">
+                <div class="border-b border-gray-200 pb-5">
+                    <h3 class="text-lg font-medium leading-6 text-gray-900">本体可视化</h3>
+                </div>
+                <div class="mt-6">
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-md font-medium text-gray-900">图谱展示</h4>
+                            <button @click="refreshVisualization" class="px-4 py-2 bg-blue-500 text-white rounded-md">刷新</button>
+                        </div>
+                        <div class="graph-container relative">
+                            <svg id="graph-svg" width="100%" height="100%"></svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
